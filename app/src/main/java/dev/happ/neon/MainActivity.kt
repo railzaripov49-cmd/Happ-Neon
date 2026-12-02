@@ -196,7 +196,7 @@ private fun DiamondControl(connected: Boolean, onClick: () -> Unit) {
             val cx = size.width / 2f
             val top = size.height * 0.025f
             val bottom = size.height * 0.975f
-            val half = size.width * 0.34f
+            val half = size.width * 0.42f
             val path = Path().apply {
                 moveTo(cx, top)
                 lineTo(cx + half, size.height / 2f)
@@ -218,7 +218,7 @@ private fun DiamondControl(connected: Boolean, onClick: () -> Unit) {
                 drawLine(Color.White, Offset(cx, y - 25.dp.toPx()), Offset(cx, y + 25.dp.toPx()), strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
                 drawCircle(Color.White.copy(alpha = 0.7f), radius = 7.dp.toPx(), center = Offset(cx, y))
             } else {
-                drawLine(Color.White.copy(alpha = 0.35f), Offset(cx, top + 22.dp.toPx()), Offset(cx, bottom - 22.dp.toPx()), strokeWidth = 1.dp.toPx())
+                drawLine(Color.White.copy(alpha = 0.35f), Offset(cx, top), Offset(cx, bottom), strokeWidth = 1.dp.toPx())
             }
         }
         Text(if (connected) "ON" else "H", color = Color.White.copy(alpha = 0.88f), fontSize = 16.sp, fontWeight = FontWeight.Light, letterSpacing = 4.sp)
