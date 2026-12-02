@@ -34,6 +34,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -77,6 +79,23 @@ private fun BlookApp() {
     var subscription by remember { mutableStateOf(prefs.getString(SUBSCRIPTION_KEY, "").orEmpty()) }
     var importing by remember { mutableStateOf(subscription.isBlank()) }
     var error by remember { mutableStateOf<String?>(null) }
+    var servers by remember { mutableStateOf<List<SubscriptionServer>>(emptyList()) }
+    var loading by remember { mutableStateOf(false) }
+
+    LaunchedEffect(subscription) {
+        if (subscription.isNotBlank()) {
+            loading = true
+            error = null
+            try {
+                servers = withContext(Dispatchers.IO) { SubscriptionReader.load(subscription) }
+            } catch (e: Exception) {
+                servers = emptyList()
+                error = e.message ?: "Не удалось загрузить подписку"
+            } finally {
+                loading = false
+            }
+        }
+    }
 
     MaterialTheme {
         Box(Modifier.fillMaxSize().background(Bg)) {
@@ -101,7 +120,12 @@ private fun BlookApp() {
                         }
                     }
                 } else {
-                    Dashboard(onSubscription = { importing = true })
+                    Dashboard(
+                        servers = servers,
+                        loading = loading,
+                        subscriptionError = error,
+                        onSubscription = { importing = true }
+                    )
                 }
             }
         }
@@ -186,7 +210,12 @@ private fun BrandHeader() {
 }
 
 @Composable
-private fun Dashboard(onSubscription: () -> Unit) {
+private fun Dashboard(
+    servers: List<SubscriptionServer>,
+    loading: Boolean,
+    subscriptionError: String?,
+    onSubscription: () -> Unit
+) {
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -221,15 +250,29 @@ private fun Dashboard(onSubscription: () -> Unit) {
         SectionTitle("Недавние", "◉")
         EmptySection("История подключений появится здесь")
         Spacer(Modifier.height(25.dp))
+        if (subscriptionError != null) {
+            Spacer(Modifier.height(16.dp))
+            Text(subscriptionError, color = Color(0xFFFF7777), fontSize = 11.sp)
+            Text("НАЖМИТЕ «ПОДПИСКА», ЧТОБЫ ПОВТОРИТЬ", color = Lime, fontSize = 9.sp,
+                modifier = Modifier.clickable(onClick = onSubscription).padding(vertical = 10.dp))
+        }
+        if (loading) {
+            Spacer(Modifier.height(20.dp))
+            Text("ЗАГРУЗКА ПОДПИСКИ…", color = Lime, fontSize = 10.sp, letterSpacing = 1.6.sp)
+        }
         SectionTitle("Белый список", "⌃")
-        EmptySection("Серверы из подписки появятся здесь")
+        val whitelist = servers.filter { it.category == ServerCategory.WHITELIST }
+        if (whitelist.isEmpty()) EmptySection(if (loading) "Загрузка серверов…" else "Серверов с меткой 💵 не найдено")
+        else ServerGrid(whitelist)
         Spacer(Modifier.height(25.dp))
         SectionTitle("Обычные", "⌃")
-        EmptySection("Сначала импортируйте подписку")
+        val normal = servers.filter { it.category == ServerCategory.NORMAL }
+        if (normal.isEmpty()) EmptySection(if (loading) "Загрузка серверов…" else "Обычные серверы появятся после импорта")
+        else ServerGrid(normal)
         Spacer(Modifier.height(27.dp))
         Text("НАСТРОЙКИ  /  ПОДПИСКА", Modifier.clickable(onClick = onSubscription).padding(10.dp), color = Lime, fontSize = 11.sp, letterSpacing = 2.sp)
         Spacer(Modifier.height(28.dp))
-        Text("BLOOK UI  •  SUBSCRIPTION NOT PARSED", color = Color(0xFF5C605D), fontSize = 8.sp, letterSpacing = 1.2.sp)
+        Text("BLOOK UI  •  ${servers.size} SERVERS LOADED", color = Color(0xFF5C605D), fontSize = 8.sp, letterSpacing = 1.2.sp)
         Spacer(Modifier.height(24.dp))
     }
 }
@@ -342,6 +385,39 @@ private fun SectionTitle(title: String, action: String) {
         Spacer(Modifier.weight(1f))
         Box(Modifier.clip(CircleShape).background(Card).border(1.dp, Hairline, CircleShape).padding(horizontal = 17.dp, vertical = 9.dp)) {
             Text(action, color = White, fontSize = 17.sp)
+        }
+    }
+}
+
+
+@Composable
+private fun ServerGrid(servers: List<SubscriptionServer>) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        servers.chunked(2).forEach { pair ->
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                pair.forEach { server ->
+                    Column(
+                        Modifier.weight(1f).heightIn(min = 142.dp)
+                            .clip(RoundedCornerShape(25.dp)).background(Card)
+                            .border(1.dp, Hairline, RoundedCornerShape(25.dp)).padding(17.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("◉", color = Lime, fontSize = 18.sp)
+                            Spacer(Modifier.weight(1f))
+                            Text("●", color = Lime, fontSize = 8.sp)
+                        }
+                        Spacer(Modifier.height(15.dp))
+                        Text(server.name, color = White, fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                            maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Spacer(Modifier.height(6.dp))
+                        Text(server.address + (server.port?.let { ":$it" } ?: ""),
+                            color = Muted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Spacer(Modifier.height(12.dp))
+                        Text(server.protocol, color = Lime, fontSize = 9.sp, letterSpacing = 1.2.sp)
+                    }
+                }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
+            }
         }
     }
 }
