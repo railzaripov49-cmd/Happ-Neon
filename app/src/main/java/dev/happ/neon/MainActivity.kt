@@ -1,10 +1,10 @@
 package dev.happ.neon
 
+import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -16,7 +16,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.with
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -34,8 +33,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -45,23 +48,25 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 private val Night = Color(0xFF07090E)
-private val Glass = Color(0xFF171D29)
 private val Muted = Color(0xFF8994A8)
-private val Cyan = Color(0xFF78E9F5)
-private val Violet = Color(0xFF9A82FF)
+private val Cyan = Color(0xFF8DECF4)
+private val White = Color(0xFFF4F7FC)
+private const val PREFS = "happ_neon"
+private const val SUBSCRIPTION_KEY = "subscription_url"
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -74,100 +79,208 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun HappNeonApp() {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
+    var subscription by remember { mutableStateOf(prefs.getString(SUBSCRIPTION_KEY, "").orEmpty()) }
+    var editing by remember { mutableStateOf(subscription.isBlank()) }
     var connected by remember { mutableStateOf(false) }
-    var selected by remember { mutableStateOf("Netherlands") }
+    var error by remember { mutableStateOf<String?>(null) }
 
     MaterialTheme {
         Box(
-            Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.radialGradient(
-                        colors = listOf(Color(0xFF182234), Night, Night),
-                        center = Offset(850f, 300f),
-                        radius = 1150f
-                    )
+            Modifier.fillMaxSize().background(
+                Brush.radialGradient(
+                    colors = listOf(Color(0xFF18283A), Night, Night),
+                    center = androidx.compose.ui.geometry.Offset(850f, 160f),
+                    radius = 1250f
                 )
+            )
         ) {
-            Column(
-                Modifier.fillMaxSize().padding(horizontal = 22.dp, vertical = 18.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Column {
-                        Text("HAPP", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Black, letterSpacing = 3.sp)
-                        Text("N E O N   /   PROXY", color = Muted, fontSize = 9.sp, letterSpacing = 2.sp)
-                    }
-                    Spacer(Modifier.weight(1f))
-                    Text("●  SYSTEM READY", color = Cyan, fontSize = 10.sp, letterSpacing = 1.sp)
+            AnimatedContent(
+                targetState = editing,
+                transitionSpec = {
+                    (fadeIn(tween(420)) + slideInVertically(tween(420)) { it / 12 }) togetherWith
+                        (fadeOut(tween(220)) + slideOutVertically(tween(220)) { -it / 16 })
+                },
+                label = "main-flow",
+                modifier = Modifier.fillMaxSize()
+            ) { showImport ->
+                if (showImport) {
+                    SubscriptionScreen(
+                        initialValue = subscription,
+                        error = error,
+                        onSave = { value ->
+                            val clean = value.trim()
+                            if (!clean.startsWith("https://") && !clean.startsWith("http://")) {
+                                error = "Ссылка должна начинаться с https:// или http://"
+                            } else if (clean.length < 12) {
+                                error = "Проверьте ссылку подписки"
+                            } else {
+                                prefs.edit().putString(SUBSCRIPTION_KEY, clean).apply()
+                                subscription = clean
+                                error = null
+                                editing = false
+                            }
+                        }
+                    )
+                } else {
+                    HomeScreen(
+                        subscription = subscription,
+                        connected = connected,
+                        onToggleConnection = { connected = !connected },
+                        onEditSubscription = { editing = true }
+                    )
                 }
-
-                Spacer(Modifier.height(27.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    SpeedPanel("DOWNLOAD", "— —", "Mbps  ↓", Modifier.weight(1f))
-                    SpeedPanel("UPLOAD", "— —", "Mbps  ↑", Modifier.weight(1f))
-                }
-
-                Spacer(Modifier.weight(0.75f))
-                DiamondControl(connected = connected, onClick = { connected = !connected })
-                Spacer(Modifier.height(13.dp))
-                AnimatedContent(
-                    targetState = connected,
-                    transitionSpec = {
-                        (fadeIn(tween(360)) + slideInVertically(tween(360)) { it / 3 }) togetherWith
-                            (fadeOut(tween(180)) + slideOutVertically(tween(180)) { -it / 4 })
-                    },
-                    label = "connection-label"
-                ) { active ->
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            if (active) "CONNECTED" else "DISCONNECTED",
-                            color = if (active) Color.White else Muted,
-                            fontSize = 17.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            letterSpacing = 3.sp
-                        )
-                        Spacer(Modifier.height(5.dp))
-                        Text(
-                            if (active) "SECURE TUNNEL ACTIVE" else "TAP THE DIAMOND TO CONNECT",
-                            color = if (active) Cyan else Muted,
-                            fontSize = 9.sp,
-                            letterSpacing = 1.7.sp
-                        )
-                    }
-                }
-                Spacer(Modifier.weight(0.7f))
-
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("NODES", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-                    Spacer(Modifier.weight(1f))
-                    Text("LATENCY TEST", color = Muted, fontSize = 9.sp, letterSpacing = 1.sp)
-                }
-                Spacer(Modifier.height(11.dp))
-                listOf(Triple("Netherlands", "VLESS  /  REALITY", "— ms"), Triple("Germany", "VLESS  /  REALITY", "— ms"), Triple("Finland", "VLESS  /  REALITY", "— ms")).forEach { node ->
-                    ServerRow(node.first, node.second, node.third, selected == node.first) { selected = node.first }
-                    Spacer(Modifier.height(8.dp))
-                }
-                Spacer(Modifier.height(8.dp))
-                Text("HAPP NEON  •  UI PREVIEW 0.1.0", color = Color(0xFF566174), fontSize = 9.sp, letterSpacing = 1.4.sp)
             }
         }
     }
 }
 
 @Composable
-private fun SpeedPanel(title: String, value: String, unit: String, modifier: Modifier) {
+private fun SubscriptionScreen(initialValue: String, error: String?, onSave: (String) -> Unit) {
+    var url by remember(initialValue) { mutableStateOf(initialValue) }
+    val clipboard = LocalClipboardManager.current
+
     Column(
-        modifier
-            .clip(RoundedCornerShape(19.dp))
-            .background(Brush.linearGradient(listOf(Color(0xB82B3547), Color(0x70202735))))
-            .border(1.dp, Color(0x35FFFFFF), RoundedCornerShape(19.dp))
-            .padding(horizontal = 16.dp, vertical = 13.dp)
+        Modifier.fillMaxSize().padding(horizontal = 25.dp, vertical = 22.dp),
+        horizontalAlignment = Alignment.Start
     ) {
-        Text(title, color = Muted, fontSize = 9.sp, letterSpacing = 1.5.sp)
-        Spacer(Modifier.height(5.dp))
-        Text(value, color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Light, letterSpacing = 1.sp)
-        Text(unit, color = Muted, fontSize = 9.sp)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column {
+                Text("HAPP", color = White, fontSize = 23.sp, fontWeight = FontWeight.Black, letterSpacing = 3.sp)
+                Text("N E O N   /   VPN CLIENT", color = Muted, fontSize = 9.sp, letterSpacing = 2.sp)
+            }
+            Spacer(Modifier.weight(1f))
+            Box(
+                Modifier.clip(RoundedCornerShape(30.dp))
+                    .background(Color(0x263FE0EA))
+                    .border(1.dp, Color(0x4078E9F5), RoundedCornerShape(30.dp))
+                    .padding(horizontal = 11.dp, vertical = 7.dp)
+            ) {
+                Text("INITIAL SETUP", color = Cyan, fontSize = 8.sp, letterSpacing = 1.3.sp)
+            }
+        }
+
+        Spacer(Modifier.weight(0.75f))
+        Text("01  /  CONFIGURATION", color = Cyan, fontSize = 9.sp, letterSpacing = 2.2.sp)
+        Spacer(Modifier.height(15.dp))
+        Text("Вставьте\nподписку", color = White, fontSize = 39.sp, lineHeight = 43.sp, fontWeight = FontWeight.Light, letterSpacing = (-1.3).sp)
+        Spacer(Modifier.height(12.dp))
+        Text(
+            "Добавьте ссылку на вашу VPN-подписку, чтобы сохранить конфигурацию в приложении.",
+            color = Muted, fontSize = 14.sp, lineHeight = 21.sp
+        )
+
+        Spacer(Modifier.height(34.dp))
+        Text("SUBSCRIPTION URL", color = Color(0xFFB7C2D3), fontSize = 9.sp, letterSpacing = 1.7.sp)
+        Spacer(Modifier.height(10.dp))
+        OutlinedTextField(
+            value = url,
+            onValueChange = { url = it },
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text("https://example.com/sub...", color = Color(0xFF657185), fontSize = 13.sp) },
+            minLines = 3,
+            maxLines = 4,
+            shape = RoundedCornerShape(19.dp),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = White, unfocusedTextColor = White,
+                focusedBorderColor = Cyan.copy(alpha = 0.8f),
+                unfocusedBorderColor = Color(0x45FFFFFF),
+                cursorColor = Cyan,
+                focusedContainerColor = Color(0xA51A2230),
+                unfocusedContainerColor = Color(0x80151C28)
+            )
+        )
+        if (error != null) {
+            Spacer(Modifier.height(8.dp))
+            Text(error, color = Color(0xFFFF8C98), fontSize = 11.sp)
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp))
+                .background(Color(0x641A2432))
+                .border(1.dp, Color(0x25FFFFFF), RoundedCornerShape(15.dp))
+                .clickable { clipboard.getText()?.text?.let { url = it.trim() } }
+                .padding(horizontal = 15.dp, vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("▣", color = Cyan, fontSize = 16.sp)
+            Spacer(Modifier.width(10.dp))
+            Text("Вставить из буфера обмена", color = White, fontSize = 12.sp)
+            Spacer(Modifier.weight(1f))
+            Text("PASTE", color = Cyan, fontSize = 9.sp, letterSpacing = 1.2.sp)
+        }
+
+        Spacer(Modifier.weight(1f))
+        Button(
+            onClick = { onSave(url) },
+            modifier = Modifier.fillMaxWidth().height(57.dp),
+            shape = RoundedCornerShape(18.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEAFBFF), contentColor = Color(0xFF081018))
+        ) {
+            Text("Добавить подписку", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.width(9.dp))
+            Text("↗", fontSize = 18.sp)
+        }
+        Spacer(Modifier.height(15.dp))
+        Text("Ссылка хранится локально на устройстве.", Modifier.fillMaxWidth(), color = Color(0xFF657185), fontSize = 10.sp)
+        Spacer(Modifier.height(13.dp))
+    }
+}
+
+@Composable
+private fun HomeScreen(subscription: String, connected: Boolean, onToggleConnection: () -> Unit, onEditSubscription: () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().padding(horizontal = 23.dp, vertical = 20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column {
+                Text("HAPP", color = White, fontSize = 23.sp, fontWeight = FontWeight.Black, letterSpacing = 3.sp)
+                Text("N E O N   /   PROXY", color = Muted, fontSize = 9.sp, letterSpacing = 2.sp)
+            }
+            Spacer(Modifier.weight(1f))
+            Text("●  " + if (connected) "READY" else "STANDBY", color = if (connected) Cyan else Muted, fontSize = 9.sp, letterSpacing = 1.sp)
+        }
+
+        Spacer(Modifier.weight(0.6f))
+        DiamondControl(connected = connected, onClick = onToggleConnection)
+        Spacer(Modifier.height(17.dp))
+        Text(if (connected) "CONNECTED" else "DISCONNECTED", color = White, fontSize = 17.sp, fontWeight = FontWeight.Medium, letterSpacing = 3.sp)
+        Spacer(Modifier.height(6.dp))
+        Text(
+            if (connected) "DEMO STATE — VPN CORE NOT CONNECTED" else "TAP THE DIAMOND",
+            color = if (connected) Color(0xFFFFC078) else Muted,
+            fontSize = 8.sp, letterSpacing = 1.25.sp
+        )
+        Spacer(Modifier.weight(0.55f))
+
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
+                .background(Color(0xB81A2230))
+                .border(1.dp, Color(0x30FFFFFF), RoundedCornerShape(20.dp))
+                .padding(16.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("SUBSCRIPTION", color = Muted, fontSize = 9.sp, letterSpacing = 1.5.sp)
+                Spacer(Modifier.weight(1f))
+                Text("SAVED", color = Cyan, fontSize = 8.sp, letterSpacing = 1.2.sp)
+            }
+            Spacer(Modifier.height(9.dp))
+            Text(subscription, color = White, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(13.dp))
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x25FFFFFF)))
+            Spacer(Modifier.height(12.dp))
+            Text(
+                "Импорт конфигураций и VPN-подключение появятся после интеграции Xray-ядра.",
+                color = Muted, fontSize = 10.sp, lineHeight = 15.sp
+            )
+            Spacer(Modifier.height(12.dp))
+            Text("ИЗМЕНИТЬ ПОДПИСКУ  ↗", Modifier.clickable(onClick = onEditSubscription), color = Cyan, fontSize = 9.sp, letterSpacing = 1.2.sp)
+        }
+        Spacer(Modifier.height(13.dp))
+        Text("HAPP NEON  •  UI PREVIEW 0.2.0", color = Color(0xFF566174), fontSize = 8.sp, letterSpacing = 1.4.sp)
     }
 }
 
@@ -175,26 +288,19 @@ private fun SpeedPanel(title: String, value: String, unit: String, modifier: Mod
 private fun DiamondControl(connected: Boolean, onClick: () -> Unit) {
     val transition = rememberInfiniteTransition(label = "diamond-sweep")
     val sweep by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            tween(1800, easing = FastOutSlowInEasing),
-            RepeatMode.Restart
-        ),
+        initialValue = 0f, targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(1800, easing = FastOutSlowInEasing), RepeatMode.Restart),
         label = "sweep"
     )
+    val lineAlpha by animateFloatAsState(if (connected) 1f else 0.72f, tween(500), label = "spine-alpha")
 
-    Box(
-        Modifier.size(width = 200.dp, height = 320.dp).clickable(onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
+    Box(Modifier.size(width = 200.dp, height = 320.dp).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val cx = size.width / 2f
             val top = size.height * 0.025f
             val bottom = size.height * 0.975f
-            val half = size.width * 0.42f
             val middle = size.height / 2f
-
+            val half = size.width * 0.42f
             val diamond = Path().apply {
                 moveTo(cx, top)
                 lineTo(cx + half, middle)
@@ -202,65 +308,19 @@ private fun DiamondControl(connected: Boolean, onClick: () -> Unit) {
                 lineTo(cx - half, middle)
                 close()
             }
-
-            // Clean, restrained glass fill; all geometry stays crisp.
-            drawPath(diamond, Color(0xFF17202D).copy(alpha = 0.22f))
-
-            // Single sharp outline: no oversized glow stroke or blur-like halo.
-            drawPath(
-                diamond,
-                Color.White.copy(alpha = 0.92f),
-                style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Butt)
-            )
-
-            // Exact center spine, running vertex to vertex.
+            drawPath(diamond, Color(0xFF17202D).copy(alpha = 0.16f))
+            drawPath(diamond, Color.White.copy(alpha = 0.94f), style = Stroke(width = 1.65.dp.toPx(), cap = StrokeCap.Butt))
             drawLine(
-                Color.White.copy(alpha = 0.78f),
-                Offset(cx, top),
-                Offset(cx, bottom),
-                strokeWidth = 1.35.dp.toPx(),
-                cap = StrokeCap.Butt
+                Color.White.copy(alpha = lineAlpha),
+                androidx.compose.ui.geometry.Offset(cx, top),
+                androidx.compose.ui.geometry.Offset(cx, bottom),
+                strokeWidth = 1.25.dp.toPx(), cap = StrokeCap.Butt
             )
-
             if (connected) {
                 val y = top + (bottom - top) * sweep
-                drawLine(
-                    Color(0xFF78E9F5),
-                    Offset(cx, y - 15.dp.toPx()),
-                    Offset(cx, y + 15.dp.toPx()),
-                    strokeWidth = 2.dp.toPx(),
-                    cap = StrokeCap.Butt
-                )
+                drawLine(Cyan, androidx.compose.ui.geometry.Offset(cx, y - 13.dp.toPx()), androidx.compose.ui.geometry.Offset(cx, y + 13.dp.toPx()), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Butt)
             }
         }
-        Text(
-            if (connected) "ON" else "H",
-            color = Color.White,
-            fontSize = 16.sp,
-            fontWeight = FontWeight.Light,
-            letterSpacing = 4.sp
-        )
-    }
-}
-
-@Composable
-private fun ServerRow(name: String, protocol: String, latency: String, selected: Boolean, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(if (selected) Color(0xB52A3546) else Color(0x70151B26))
-            .border(1.dp, if (selected) Color(0x6678E9F5) else Color(0x25FFFFFF), RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 15.dp, vertical = 13.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(Modifier.size(7.dp).clip(RoundedCornerShape(50)).background(if (selected) Cyan else Color(0xFF667184)))
-        Spacer(Modifier.width(12.dp))
-        Column {
-            Text(name, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-            Text(protocol, color = Muted, fontSize = 8.sp, letterSpacing = 1.sp)
-        }
-        Spacer(Modifier.weight(1f))
-        Text(latency, color = if (selected) Cyan else Muted, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+        Text(if (connected) "ON" else "H", color = White, fontSize = 16.sp, fontWeight = FontWeight.Light, letterSpacing = 4.sp)
     }
 }
