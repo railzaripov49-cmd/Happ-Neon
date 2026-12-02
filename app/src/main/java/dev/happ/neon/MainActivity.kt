@@ -173,20 +173,16 @@ private fun SpeedPanel(title: String, value: String, unit: String, modifier: Mod
 
 @Composable
 private fun DiamondControl(connected: Boolean, onClick: () -> Unit) {
-    val transition = rememberInfiniteTransition(label = "diamond-pulse")
-    val pulse by transition.animateFloat(
-        initialValue = 0.45f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(1700, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "pulse"
-    )
+    val transition = rememberInfiniteTransition(label = "diamond-sweep")
     val sweep by transition.animateFloat(
-        initialValue = -0.15f,
-        targetValue = 1.15f,
-        animationSpec = infiniteRepeatable(tween(1500, easing = FastOutSlowInEasing), RepeatMode.Restart),
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            tween(1800, easing = FastOutSlowInEasing),
+            RepeatMode.Restart
+        ),
         label = "sweep"
     )
-    val glow by animateFloatAsState(if (connected) 1f else 0.35f, tween(650), label = "glow")
 
     Box(
         Modifier.size(width = 200.dp, height = 320.dp).clickable(onClick = onClick),
@@ -197,31 +193,53 @@ private fun DiamondControl(connected: Boolean, onClick: () -> Unit) {
             val top = size.height * 0.025f
             val bottom = size.height * 0.975f
             val half = size.width * 0.42f
-            val path = Path().apply {
+            val middle = size.height / 2f
+
+            val diamond = Path().apply {
                 moveTo(cx, top)
-                lineTo(cx + half, size.height / 2f)
+                lineTo(cx + half, middle)
                 lineTo(cx, bottom)
-                lineTo(cx - half, size.height / 2f)
+                lineTo(cx - half, middle)
                 close()
             }
-            drawPath(path, Color(0xFF17202D).copy(alpha = 0.56f))
-            drawPath(path, Color(0xFFB7C7E4).copy(alpha = 0.12f + pulse * 0.08f), style = Stroke(width = 15.dp.toPx()))
+
+            // Clean, restrained glass fill; all geometry stays crisp.
+            drawPath(diamond, Color(0xFF17202D).copy(alpha = 0.22f))
+
+            // Single sharp outline: no oversized glow stroke or blur-like halo.
             drawPath(
-                path,
-                Brush.linearGradient(listOf(Color.White.copy(alpha = 0.95f * glow), Cyan.copy(alpha = 0.65f), Violet.copy(alpha = 0.55f))),
-                style = Stroke(width = 1.5.dp.toPx())
+                diamond,
+                Color.White.copy(alpha = 0.92f),
+                style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Butt)
             )
-            // A narrow white neon beam travels vertically through the diamond while connected.
+
+            // Exact center spine, running vertex to vertex.
+            drawLine(
+                Color.White.copy(alpha = 0.78f),
+                Offset(cx, top),
+                Offset(cx, bottom),
+                strokeWidth = 1.35.dp.toPx(),
+                cap = StrokeCap.Butt
+            )
+
             if (connected) {
                 val y = top + (bottom - top) * sweep
-                drawLine(Color.White.copy(alpha = 0.16f), Offset(cx, top), Offset(cx, bottom), strokeWidth = 12.dp.toPx(), cap = StrokeCap.Round)
-                drawLine(Color.White, Offset(cx, y - 25.dp.toPx()), Offset(cx, y + 25.dp.toPx()), strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
-                drawCircle(Color.White.copy(alpha = 0.7f), radius = 7.dp.toPx(), center = Offset(cx, y))
-            } else {
-                drawLine(Color.White.copy(alpha = 0.35f), Offset(cx, top), Offset(cx, bottom), strokeWidth = 1.dp.toPx())
+                drawLine(
+                    Color(0xFF78E9F5),
+                    Offset(cx, y - 15.dp.toPx()),
+                    Offset(cx, y + 15.dp.toPx()),
+                    strokeWidth = 2.dp.toPx(),
+                    cap = StrokeCap.Butt
+                )
             }
         }
-        Text(if (connected) "ON" else "H", color = Color.White.copy(alpha = 0.88f), fontSize = 16.sp, fontWeight = FontWeight.Light, letterSpacing = 4.sp)
+        Text(
+            if (connected) "ON" else "H",
+            color = Color.White,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Light,
+            letterSpacing = 4.sp
+        )
     }
 }
 
