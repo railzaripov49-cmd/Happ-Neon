@@ -189,14 +189,14 @@ private fun DiamondControl(connected: Boolean, onClick: () -> Unit) {
     val glow by animateFloatAsState(if (connected) 1f else 0.35f, tween(650), label = "glow")
 
     Box(
-        Modifier.size(width = 230.dp, height = 265.dp).clickable(onClick = onClick),
+        Modifier.size(width = 200.dp, height = 320.dp).clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         Canvas(Modifier.fillMaxSize()) {
             val cx = size.width / 2f
-            val top = size.height * 0.07f
-            val bottom = size.height * 0.93f
-            val half = size.width * 0.39f
+            val top = size.height * 0.025f
+            val bottom = size.height * 0.975f
+            val half = size.width * 0.34f
             val path = Path().apply {
                 moveTo(cx, top)
                 lineTo(cx + half, size.height / 2f)
